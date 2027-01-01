@@ -16,16 +16,16 @@ Open http://localhost:4321. Until you connect Notion, quests are saved in `data/
 
 Only you need a Notion account. Your friends never see it.
 
-1. Create an internal integration at https://www.notion.so/my-integrations and allow it to read, insert and update content.
-2. Make a Notion page to hold the database. On that page choose **••• > Connections** and add your integration.
-3. Copy `.env.example` to `.env` and paste the integration's secret after `NOTION_TOKEN=`.
+1. In Notion's [Developer portal](https://app.notion.com/developers/connections), create an internal connection in your personal workspace. On its **Configuration** tab, allow it to read, insert and update content, and copy the API token.
+2. Make a Notion page to hold the database. On that page choose **••• > Connections > + Add connection** and pick your connection.
+3. Copy `.env.example` to `.env` and paste the token after `NOTION_TOKEN=`.
 4. Create the database:
 
    ```sh
    npm run setup:notion -- "https://www.notion.so/your-page-link"
    ```
 
-5. Paste the lines it prints (`NOTION_DATA_SOURCE_ID` and `CLUB_KEY`) into `.env`, then `npm start`.
+5. In `.env`, replace the empty `NOTION_DATA_SOURCE_ID=` and `CLUB_KEY=` lines with the ones it prints, then `npm start`.
 
 You can edit or add rows in Notion too. A row needs at least a Name and a Date. Keep the column names as they are.
 
