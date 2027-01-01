@@ -1,6 +1,0 @@
-{
-  "name": "side-quest-club",
-  "main": "worker.js",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
-}

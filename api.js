@@ -1,12 +1,12 @@
 // The JSON API, written against web-standard Request/Response so the same code
-// runs under Node (server.js) and Cloudflare Workers (worker.js).
+// runs under Node (server.js) and Netlify (netlify/functions/api.mjs).
 import { CATEGORIES, canEdit, cleanName, has, isDate, leaderboard, occursOn, same } from './public/quests.js';
 
 class Oops extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 // Comparing digests keeps the check's timing independent of how much of the key matched.
 async function keyMatches(given, expected) {

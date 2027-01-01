@@ -1,0 +1,7 @@
+[build]
+  # Nothing to build; a failing test stops the deploy.
+  command = "npm test"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "22"

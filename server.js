@@ -63,7 +63,8 @@ async function sendApi(req, path, res) {
   for (const name of ['content-type', 'x-club-key']) if (req.headers[name]) headers[name] = req.headers[name];
   const request = new Request(`http://localhost${path}`, { method: req.method, headers, body: body.length ? body : undefined });
   const reply = await (req.method === 'GET' ? handle(request, options) : inTurn(() => handle(request, options)));
-  res.writeHead(reply.status, { ...HEADERS, ...Object.fromEntries(reply.headers) }).end(await reply.text());
+  for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
+  res.writeHead(reply.status, Object.fromEntries(reply.headers)).end(await reply.text());
 }
 
 createServer(async (req, res) => {

@@ -33,21 +33,20 @@ You can edit or add rows in Notion too. A row needs at least a Name and a Date. 
 
 ## Share it with friends
 
-The app needs a small server to keep your Notion token secret, so a static host such as GitHub Pages won't work. Cloudflare Workers has a free plan, and `wrangler.jsonc` is ready for it. Wrangler is Cloudflare's own deploy tool; `npx` downloads it when you run these:
+The app needs a small server to keep your Notion token secret. On Netlify that's the function in `netlify/functions/`, and `netlify.toml` has the settings.
 
-```sh
-npx wrangler login
-npx wrangler secret put NOTION_TOKEN
-npx wrangler secret put NOTION_DATA_SOURCE_ID
-npx wrangler secret put CLUB_KEY
-npx wrangler deploy
-```
+1. Set up Notion first (above).
+2. In Netlify, choose **Add new project > Import an existing project** and pick this repo. Leave the build settings as they are.
+3. Before the first deploy, add three environment variables from your `.env`: `NOTION_TOKEN`, `NOTION_DATA_SOURCE_ID` and `CLUB_KEY`. Mark the token and the key as secret. If you change one later, deploy again for it to take effect.
+4. Deploy, then send your friends the invite link:
 
-Then send your friends the invite link:
+   ```
+   https://<your-site>.netlify.app/#key=<CLUB_KEY>
+   ```
 
-```
-https://<your-worker-address>/#key=<CLUB_KEY>
-```
+After that, every push to `main` runs the tests and deploys.
+
+**Free plan:** on Netlify's credit-based free plan, all your sites share 300 credits a month and each production deploy uses 15. If they run out, every site on the account is paused until the next month. Put `[skip netlify]` in the commit message when a change doesn't need a deploy.
 
 Any host that runs Node works too: set the same three variables plus `HOST=0.0.0.0`, and serve it over HTTPS.
 
@@ -60,7 +59,7 @@ Any host that runs Node works too: set the same three variables plus `HOST=0.0.0
 | `public/` | The app. `quests.js` has the quest rules and `calendar.js` the calendar links, import and export. |
 | `api.js` | The API: checks the invite key and every input. |
 | `notion.js`, `file-store.js` | The two places quests can be stored. |
-| `server.js`, `worker.js` | Run the API on Node or on Cloudflare Workers. |
+| `server.js`, `netlify/functions/api.mjs` | Run the API on your computer or on Netlify. |
 
 Run the tests with `npm test`.
 

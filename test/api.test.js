@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { handle } from '../api.js';
 import { fileStore } from '../file-store.js';
 import { notionStore, SCHEMA } from '../notion.js';
+import netlify, { config } from '../netlify/functions/api.mjs';
 
 const DATA_SOURCE = '11111111-2222-3333-4444-555555555555';
 const pilates = { name: 'Pilates', type: 'squad', category: 'Fitness', repeats: 'weekly', date: '2027-01-04', time: '18:00', length: '55', where: 'Studio', notes: '' };
@@ -135,6 +136,22 @@ test('the invite key', async () => {
   assert.equal((await locked('GET', '', undefined, { 'x-club-key': 'sparkl' })).status, 401);
   assert.equal((await locked('GET', '', undefined, { 'x-club-key': 'sparkle' })).status, 200);
   assert.equal((await client(store, {})('GET', '')).status, 503, 'no key configured means closed, not open');
+});
+
+test('the Netlify function serves the API and needs the key', async (t) => {
+  const fake = fakeNotion();
+  t.mock.method(globalThis, 'fetch', fake.fetch);
+  const env = { NOTION_TOKEN: 'secret', NOTION_DATA_SOURCE_ID: DATA_SOURCE, CLUB_KEY: 'sparkle' };
+  const before = { ...process.env };
+  t.after(() => { process.env = before; });
+  const get = (key) => netlify(new Request('https://x.netlify.app/api/quests', { headers: { 'x-club-key': key } }));
+
+  assert.equal(config.path, '/api/*');
+  delete process.env.CLUB_KEY;
+  assert.equal((await get('')).status, 503);
+  Object.assign(process.env, env);
+  assert.equal((await get('wrong')).status, 401);
+  assert.deepEqual(await (await get('sparkle')).json(), { quests: [] });
 });
 
 test('bad input is refused', async () => {
