@@ -63,3 +63,9 @@ test('reminders and descriptions stay out', () => {
 test('nonsense is not an event', () => {
   assert.deepEqual(fromICS('hello\nthere: BEGIN:VEVENT', SINCE), { quests: [], skipped: 0 });
 });
+
+test('a booby-trapped line cannot freeze the page', () => {
+  const start = performance.now();
+  fromICS(`BEGIN:VEVENT\nX${';a="b"'.repeat(40)}\nEND:VEVENT`, SINCE);
+  assert.ok(performance.now() - start < 1000);
+});

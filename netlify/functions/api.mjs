@@ -10,4 +10,8 @@ export default (req) => {
   });
 };
 
-export const config = { path: '/api/*' };
+export const config = {
+  path: '/api/*',
+  // Far more than a squad needs, and it stops anyone from burning through the site's free credits.
+  rateLimit: { windowLimit: 180, windowSize: 60, aggregateBy: ['ip', 'domain'] },
+};

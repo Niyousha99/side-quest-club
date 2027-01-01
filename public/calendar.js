@@ -90,7 +90,7 @@ function parseEvents(ics) {
   const open = [];
   let event;
   for (const line of ics.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
-    const m = /^([\w-]+)((?:;[\w-]+=(?:"[^"]*"|[^;:]*))*):(.*)$/.exec(line.trimEnd());
+    const m = /^([\w-]+)((?:;[\w-]+=(?:"[^"]*"|[^";:]*))*):(.*)$/.exec(line.trimEnd());
     if (!m) continue;
     const [, rawName, rawParams, value] = m;
     const name = rawName.toUpperCase();
@@ -100,7 +100,7 @@ function parseEvents(ics) {
     } else if (name === 'END') {
       if (open.pop() === 'VEVENT' && event) { events.push(event); event = null; }
     } else if (event && open.at(-1) === 'VEVENT') { // not a nested VALARM
-      const params = Object.fromEntries([...rawParams.matchAll(/;([\w-]+)=("[^"]*"|[^;:]*)/g)]
+      const params = Object.fromEntries([...rawParams.matchAll(/;([\w-]+)=("[^"]*"|[^";:]*)/g)]
         .map(([, k, v]) => [k.toUpperCase(), v.replaceAll('"', '')]));
       event[name] = { value, params };
     }

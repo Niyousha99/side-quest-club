@@ -1,5 +1,8 @@
 .env
+.env.*
+!.env.example
 data/
 node_modules/
 .netlify/
+.claude/
 .DS_Store

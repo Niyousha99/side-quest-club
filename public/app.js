@@ -1,7 +1,10 @@
 import {
-  CATEGORIES, XP, addDays, canEdit, cleanName, formatDate, formatTime, has, leaderboard, levelFor, localDate, questsOn, same, weekday,
+  LEVEL_XP, XP, addDays, applyChange, canEdit, cleanName, formatDate, formatTime, has, isApplied, leaderboard, levelFor,
+  localDate, monthDays, questsOn, same, shiftMonth, weekday,
 } from './quests.js';
 import { fromICS, googleLink, isOwnUid, outlookLink, toICS } from './calendar.js';
+import { createPickers } from './pickers.js';
+import { html, icon, justClosed, popUp, show } from './ui.js';
 
 const $ = (selector) => document.querySelector(selector);
 const main = $('#main'), startDialog = $('#start'), questDialog = $('#quest'), menu = $('#menu'), toastBox = $('#toast');
@@ -16,43 +19,17 @@ const state = {
   importText: '',
 };
 
-// ---------- templates: every value is escaped unless it is itself html`` ----------
-
-class Html { constructor(s) { this.s = s; } }
-const show = (v) => v instanceof Html ? v.s
-  : Array.isArray(v) ? v.map(show).join('')
-  : v == null || v === false ? ''
-  : String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
-const html = (strings, ...values) => new Html(String.raw({ raw: strings }, ...values.map(show)));
-
-// Pixel icons, one character per pixel.
-const ICONS = {
-  Fitness: ['##...##', '#######', '#######', '#######', '##...##'],
-  Dance: ['...####', '...####', '...#..#', '...#...', '.###...', '####...', '####...', '.##....'],
-  Outdoors: ['...#...', '..###..', '.#####.', '#######', '#######', '#######'],
-  Creative: ['.....##', '....###', '...###.', '.####..', '.###...', '##.#...', '#......'],
-  Food: ['#.#.#..', '.#.#.#.', '.......', '#######', '#######', '.#####.', '..###..'],
-  Social: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'],
-  Learning: ['###.###', '#.###.#', '#..#..#', '#..#..#', '###.###', '..###..'],
-  Other: ['...#...', '...#...', '.#####.', '..###..', '.##.##.', '.#...#.'],
-};
-const icon = (category) => {
-  const rows = ICONS[category] ?? ICONS.Other;
-  const path = rows.flatMap((row, y) => [...row].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '')).join('');
-  const top = (7 - rows.length) / 2;
-  return html`<svg class="icon ${category.toLowerCase()}" viewBox="-3 ${-3 - top} 13 13" aria-hidden="true"><path d="${path}"/></svg>`;
-};
+// ---------- views ----------
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const activeQuests = () => state.quests.filter((q) => !q.retired);
 
-// ---------- views ----------
+const emoji = (type) => html`<span aria-hidden="true">${{ solo: '💃', squad: '👯' }[type]} </span>`;
 
-function avatar(name, done) {
-  const tint = [...name.toLowerCase()].reduce((sum, c) => sum + c.codePointAt(), 0) % 4;
-  return html`<li class="tint${tint} ${done && 'done'}" title="${name}${done && ' (checked in)'}">
-    <span aria-hidden="true">${[...name][0].toUpperCase()}</span><span class="sr">${name}${done && ', checked in'}</span></li>`;
-}
+// A player's colour comes from their name, so it is the same everywhere and for everyone.
+const tint = (name) => `tint${[...name.toLowerCase()].reduce((sum, c) => sum + c.codePointAt(), 0) % 6}`;
+const nameTag = (name, done) => html`<span class="name ${tint(name)} ${done && 'done'}">${name}${
+  done && html`<span aria-hidden="true"> ✓</span><span class="sr">, checked in</span>`}</span>`;
 
 function card(q, date) {
   const checked = q.checkins[date] ?? [];
@@ -71,12 +48,12 @@ function card(q, date) {
     ${icon(q.category)}
     <div>
       <h3>${q.name}</h3>
-      <p class="meta"><span class="tag ${q.type}">${q.type}</span> ${meta}</p>
+      <p class="meta"><span class="tag ${q.type}">${emoji(q.type)}${q.type}</span> ${meta}</p>
       ${q.notes && html`<p class="notes">${q.notes}</p>`}
-      <ul class="people" aria-label="Players">${people.map((n) => avatar(n, has(checked, n)))}</ul>
+      <ul class="people" aria-label="Players">${people.map((n) => html`<li>${nameTag(n, has(checked, n))}</li>`)}</ul>
       <div class="actions">
         ${mine && button('checkin', done ? 'Checked in' : 'Check in', done ? 'green' : 'pink')}
-        ${q.type === 'squad' && (has(q.players, state.player) ? button('leave', 'Leave squad') : button('join', 'Join squad'))}
+        ${q.type === 'squad' && (has(q.players, state.player) ? button('leave', 'Leave quest') : button('join', 'Join quest'))}
         ${button('menu', 'Add to calendar')}
         ${mine && [button('edit', 'Edit'), button('delete', 'Delete')]}
       </div>
@@ -84,7 +61,7 @@ function card(q, date) {
   </article>`;
 }
 
-const dayHeading = (date) => html`<h2 class="day">${formatDate(date)}</h2>`;
+const dayHeading = (date, count = 0) => html`<h2 class="day">${formatDate(date)}${count > 1 && ` · ${count} quests`}</h2>`;
 
 function boardView() {
   const quests = activeQuests().filter((q) => state.filter === 'all' || q.type === state.filter);
@@ -96,7 +73,7 @@ function boardView() {
   const filter = (key, label) => html`<button class="pill" data-act="filter" data-key="${key}" aria-pressed="${state.filter === key}">${label}</button>`;
   return html`
     <div class="toolbar">
-      ${filter('all', html`All<span class="desktop">&nbsp;quests</span>`)}${filter('solo', 'Solo')}${filter('squad', 'Squad')}
+      ${filter('all', html`All<span class="desktop">&nbsp;quests</span>`)}${filter('solo', html`${emoji('solo')}Solo`)}${filter('squad', html`${emoji('squad')}Squad`)}
       <span class="push">
         <button class="pill" data-act="past" aria-pressed="${state.past}">Last 7 days</button>
         <button class="btn pink" data-act="new">+ New quest</button>
@@ -110,44 +87,55 @@ function boardView() {
 
 function calendarView() {
   const quests = activeQuests();
-  const first = `${state.month}-01`;
-  const start = addDays(first, -weekday(first));
   const selected = questsOn(quests, state.day);
   const cell = (date) => {
     const inMonth = date.startsWith(state.month);
-    const list = inMonth ? questsOn(quests, date) : [];
+    const list = questsOn(quests, date);
     return html`<button class="cell ${!inMonth && 'outside'} ${date === localDate() && 'today'}" data-act="day" data-date="${date}"
       aria-pressed="${date === state.day}" aria-label="${formatDate(date)}${list.length > 0 && `, ${plural(list.length, 'quest')}`}">
-      ${+date.slice(8)}<span>${list.slice(0, 4).map((q) => html`<i class="dot ${q.type}"></i>`)}</span></button>`;
+      <span class="num">${+date.slice(8)}${list.length > 1 && html`<small class="desktop">+${list.length - 1}</small>`}</span>
+      ${list.length > 0 && html`<span class="event desktop ${list[0].type}">${list[0].name}</span>
+        <span class="dots phone">${list.slice(0, 3).map((q) => html`<i class="dot ${q.type}"></i>`)}</span>`}</button>`;
   };
   return html`
     <div class="month">
       <button class="btn" data-act="month" data-by="-1" aria-label="Previous month">‹</button>
-      <h2>${formatDate(first, { month: 'long', year: 'numeric' })}</h2>
+      <h2>${formatDate(`${state.month}-01`, { month: 'long', year: 'numeric' })}</h2>
       <button class="btn" data-act="month" data-by="1" aria-label="Next month">›</button>
     </div>
     <div class="grid">
       ${[...'SMTWTFS'].map((d) => html`<b aria-hidden="true">${d}</b>`)}
-      ${Array.from({ length: 42 }, (_, i) => cell(addDays(start, i)))}
+      ${monthDays(state.month).map(cell)}
     </div>
-    <p class="legend"><i class="dot solo"></i> solo <i class="dot squad"></i> squad</p>
-    ${dayHeading(state.day)}
-    ${selected.length ? selected.map((q) => card(q, state.day)) : html`<p class="empty small">Nothing planned. Free day!</p>`}`;
+    <div class="day-row">${dayHeading(state.day, selected.length)}<p class="legend"><i class="dot solo"></i> ${emoji('solo')}solo <i class="dot squad"></i> ${emoji('squad')}squad</p></div>
+    ${selected.length ? selected.map((q) => card(q, state.day)) : freeDay(quests)}`;
+}
+
+function freeDay(quests) {
+  const next = Array.from({ length: 60 }, (_, i) => addDays(state.day, i + 1)).find((date) => questsOn(quests, date).length);
+  return html`<p class="empty small">Nothing planned. Free day!</p>
+    ${next && html`<p class="next"><button class="btn" data-act="day" data-date="${next}">
+      Next up: ${questsOn(quests, next)[0].name}, ${formatDate(next, { weekday: 'short', month: 'short', day: 'numeric' })}</button></p>`}`;
 }
 
 function squadView() {
   const quests = activeQuests();
+  const squads = quests.filter((q) => q.type === 'squad').length;
   const players = leaderboard(state.quests);
   const top = players[0]?.xp || 1;
   return html`
     <section class="panel">
       <h2>Squad leaderboard</h2>
-      <p>Every check-in earns ${XP} XP. ${plural(quests.length, 'quest')} on the board,
-        ${quests.filter((q) => q.type === 'squad').length} of them squad quests.</p>
+      <ul class="rules">
+        <li><b class="pink">+${XP} XP</b> Tap Check in when you do a quest. Solo and squad quests both count.</li>
+        <li><b class="blue">LV up</b> Every ${LEVEL_XP} XP takes you up a level.</li>
+        <li><b class="purple">★</b> The most XP takes first place. The bars show how close everyone else is.</li>
+      </ul>
+      <p>On the board now: ${plural(squads, 'squad quest')} and ${plural(quests.length - squads, 'solo quest')}.</p>
     </section>
     ${players.length ? html`<ol class="ranks">${players.map((p, i) => html`<li class="panel">
       <b class="rank">${i === 0 && p.xp > 0 ? html`<span aria-label="1">★</span>` : i + 1}</b>
-      <div><h3>${p.name}${same(p.name, state.player) && ' (you)'}</h3>
+      <div><h3>${nameTag(p.name)}${same(p.name, state.player) && ' (you)'}</h3>
         <progress max="${top}" value="${p.xp}" aria-label="XP compared with first place"></progress></div>
       <p class="score">LV ${levelFor(p.xp)}<br>${p.xp} XP</p>
     </li>`)}</ol>` : html`<p class="empty">No players yet.</p>`}`;
@@ -182,14 +170,14 @@ function syncView() {
 
 const VIEWS = { board: boardView, calendar: calendarView, squad: squadView, sync: syncView };
 
-const focusKey = (el) => el?.dataset?.act && ['act', 'id', 'date', 'key', 'by'].map((k) => el.dataset[k]).join('|');
+// Join and Leave are the same button to someone tabbing through.
+const focusKey = (el) => el?.dataset?.act && ['act', 'id', 'date', 'key', 'by'].map((k) => el.dataset[k]).join('|').replace(/^leave/, 'join');
 
-function render() {
-  const focused = main.contains(document.activeElement) && focusKey(document.activeElement);
+function render(focused = main.contains(document.activeElement) && focusKey(document.activeElement)) {
   $('#tabs').innerHTML = show(Object.entries(TABS).map(([key, label]) =>
     html`<button data-act="tab" data-key="${key}" aria-current="${state.tab === key ? 'page' : 'false'}">${label}</button>`));
-  $('#player').innerHTML = show(state.player ? html`<span class="desktop">Player:&nbsp;</span>${state.player}` : 'Pick a name');
-  $('#lcd').textContent = state.player || 'Player 1';
+  $('#player').textContent = state.player ? `Player: ${state.player}` : 'Pick a name';
+  $('#player').className = state.player && tint(state.player);
   main.innerHTML = show(state.status === 'ready' ? VIEWS[state.tab]() : html`<p class="empty">${{
     loading: 'Loading quests...',
     locked: 'This board is invite-only. Open the invite link your friend sent you.',
@@ -230,7 +218,7 @@ async function api(method, path = '', body) {
     res = await fetch(`/api/quests${path}`, {
       method,
       headers: { 'X-Club-Key': clubKey(), ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify({ ...body, player: state.player }),
+      body: body && JSON.stringify({ player: state.player, ...body }),
     });
   } catch {
     throw new Error("Can't reach the club. Check your connection.");
@@ -247,17 +235,75 @@ async function refresh() {
   try {
     const { quests } = await api('GET');
     if (before !== edits) return;
+    settle(quests);
     state.quests = quests;
     state.status = 'ready';
   } catch (err) {
     if (err.status === 401) state.status = 'locked';
     else if (state.status === 'ready') return; // keep showing what we have
     else Object.assign(state, { status: 'error', error: err.message });
+  } finally {
+    checkSoon();
   }
   const next = JSON.stringify([state.status, state.quests, localDate()]);
   if (next === shown || document.activeElement?.tagName === 'TEXTAREA') return;
   shown = next;
   render();
+}
+
+// Notion can't merge saves: when two friends check in to a quest at the same moment, the
+// later save wipes out the earlier one. So each join or check-in is remembered here until a
+// look at the board, late enough for any overlapping save to have landed, shows it stuck.
+const SETTLE_MS = 4000, MAX_RESENDS = 6, GIVE_UP_MS = 864e5;
+let unsettled = JSON.parse(localStorage.getItem('unsettled') ?? '[]'); // survives closing the page
+let settleTimer;
+
+const sameTarget = (a, b) => ['id', 'action', 'date', 'player'].every((k) => a[k] === b[k]);
+const saveUnsettled = () => localStorage.setItem('unsettled', JSON.stringify(unsettled));
+const forget = (change) => { unsettled = unsettled.filter((c) => c !== change); saveUnsettled(); };
+
+function checkSoon() {
+  clearTimeout(settleTimer);
+  // The random part keeps friends who collided once from colliding again.
+  if (unsettled.length) settleTimer = setTimeout(refresh, SETTLE_MS + Math.random() * 3000);
+}
+
+async function send(change) {
+  const { id, action, player, date, on } = change;
+  change.sentAt = Date.now();
+  const result = await api('POST', `/${id}/${action}`, { player, date, on });
+  change.sentAt = Date.now();
+  saveUnsettled();
+  checkSoon();
+  return result;
+}
+
+async function sendChange(tap) {
+  const change = { ...tap, firstAt: Date.now(), resends: 0 };
+  // Recorded before sending, so the latest tap wins even if an older re-send is still on its way.
+  unsettled = [...unsettled.filter((c) => !sameTarget(c, change)), change];
+  try { return await send(change); } catch (err) { forget(change); throw err; }
+}
+
+// Compare a fresh copy of the board with what we sent. Anything missing is sent again,
+// and shown as done meanwhile so the button doesn't flicker.
+function settle(quests) {
+  for (const change of unsettled) { // forget() replaces the list, so this loop is safe
+    const quest = quests.find((q) => q.id === change.id && !q.retired);
+    const applied = quest && isApplied(quest, change);
+    const landed = Date.now() - change.sentAt >= SETTLE_MS;
+    if (!quest || (applied && landed)) { forget(change); continue; }
+    if (applied) continue;
+    if (landed && (change.resends >= MAX_RESENDS || Date.now() - change.firstAt > GIVE_UP_MS)) {
+      forget(change);
+      toast(`"${quest.name}" didn't save. Please try again.`);
+      continue;
+    }
+    Object.assign(quest, applyChange(quest, change));
+    if (!landed) continue;
+    change.resends++;
+    send(change).then(keep, (err) => { if (err.status >= 400 && err.status < 500) forget(change); });
+  }
 }
 
 function keep({ quest, removed }) {
@@ -268,10 +314,11 @@ function keep({ quest, removed }) {
 
 // Run one change with its button disabled, then redraw.
 async function change(button, job) {
+  const focused = document.activeElement === button && focusKey(button); // disabling drops the focus
   button.disabled = true;
   try {
     keep(await job());
-    render();
+    render(focused || undefined);
     return true;
   } catch (err) {
     toast(err.message);
@@ -279,6 +326,7 @@ async function change(button, job) {
     return false;
   } finally {
     button.disabled = false;
+    if (focused) button.focus({ preventScroll: true }); // does nothing once redrawn
   }
 }
 
@@ -316,7 +364,7 @@ startDialog.addEventListener('close', () => { afterNaming = null; });
 // ---------- quest form ----------
 
 const form = questDialog.querySelector('form');
-form.elements.category.innerHTML = show(CATEGORIES.map((c) => html`<option>${c}</option>`));
+const pickers = createPickers(form);
 let editing = null;
 
 function openQuest(quest) {
@@ -329,14 +377,26 @@ function openQuest(quest) {
   for (const field of ['name', 'type', 'category', 'repeats', 'date', 'time', 'length', 'where', 'notes']) {
     form.elements.namedItem(field).value = values[field]; // elements.length is a count, not our field
   }
+  pickers.refresh();
   questDialog.showModal();
 }
+
+// Step to the next quarter hour. Any other length can still be typed.
+const lengthInput = $('#length');
+function stepLength(by) {
+  const now = +lengthInput.value || 0;
+  const next = (by > 0 ? Math.floor(now / 15) : Math.ceil(now / 15)) * 15 + by * 15;
+  lengthInput.value = Math.min(1440, Math.max(next, Math.min(now || 15, 15)));
+}
+lengthInput.addEventListener('keydown', (e) => {
+  const by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (by) { e.preventDefault(); stepLength(by); }
+});
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fields = Object.fromEntries(new FormData(form));
-  const missing = ['name', 'date'].find((f) => !fields[f].trim());
-  if (missing) { form.elements[missing].focus(); return toast('Give it a name and a date!'); }
+  if (!fields.name.trim() || !fields.date) { form.elements.namedItem('name').focus(); return toast('Give it a name and a date!'); }
   const target = editing;
   const saved = await change(form.querySelector('.pink'), () =>
     target ? api('PUT', `/${target.id}`, fields) : api('POST', '', fields));
@@ -356,21 +416,15 @@ for (const dialog of [startDialog, questDialog]) {
 
 // ---------- add-to-calendar menu ----------
 
-let menuButton = null, menuClosedAt = 0;
+let menuButton = null;
 function openMenu(button, quest, date) {
-  // Pressing the same button again has already light-dismissed the menu; leave it shut.
-  if (button === menuButton && performance.now() - menuClosedAt < 300) return;
+  if (justClosed(button)) return;
   menuButton = button;
   menu.innerHTML = show([['Google Calendar', googleLink(quest, date)], ['Outlook Calendar', outlookLink(quest, date)]]
     .map(([label, href]) => html`<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`));
-  menu.showPopover();
-  const at = button.getBoundingClientRect(), size = menu.getBoundingClientRect();
-  const below = at.bottom + size.height + 8 < innerHeight;
-  menu.style.top = `${below ? at.bottom + 2 : at.top - size.height - 4}px`;
-  menu.style.left = `${Math.max(8, Math.min(at.left, innerWidth - size.width - 12))}px`;
+  popUp(menu, button);
   menu.querySelector('a').focus({ preventScroll: true });
 }
-menu.addEventListener('beforetoggle', (e) => { if (e.newState === 'closed') menuClosedAt = performance.now(); });
 menu.addEventListener('click', (e) => { if (e.target.closest('a')) menu.hidePopover(); });
 main.addEventListener('scroll', () => { if (menu.matches(':popover-open')) menu.hidePopover(); });
 
@@ -421,7 +475,7 @@ const ACTIONS = {
   past: () => { state.past = !state.past; render(); main.scrollTop = 0; },
   new: () => withPlayer(() => openQuest()),
   rename: () => state.status === 'ready' && openStart(),
-  retry: () => { state.status = 'loading'; render(); refresh(); },
+  retry: () => { state.status = 'loading'; shown = ''; render(); refresh(); },
   close() {
     const dialog = $('dialog[open]');
     if (dialog) dialog.close();
@@ -433,20 +487,24 @@ const ACTIONS = {
     const keys = Object.keys(TABS);
     goTo(keys[(keys.indexOf(state.tab) + by + keys.length) % keys.length]);
   },
-  day(el) { state.day = el.dataset.date; state.month = state.day.slice(0, 7); render(); },
+  day(el) {
+    state.day = el.dataset.date;
+    state.month = state.day.slice(0, 7);
+    render();
+    main.querySelector('.card, .empty').scrollIntoView({ block: 'nearest' });
+  },
   month(el) {
-    const [y, m] = state.month.split('-').map(Number);
-    state.month = new Date(Date.UTC(y, m - 1 + +el.dataset.by)).toISOString().slice(0, 7);
+    state.month = shiftMonth(state.month, +el.dataset.by);
     render();
   },
   menu: (el, q) => openMenu(el, q, el.dataset.date),
   edit: (_, q) => withPlayer(() => openQuest(q)),
-  join: (el, q) => withPlayer(() => change(el, () => api('POST', `/${q.id}/join`, { on: true }))),
-  leave: (el, q) => change(el, () => api('POST', `/${q.id}/join`, { on: false })),
+  join: (el, q) => withPlayer(() => change(el, () => sendChange({ id: q.id, action: 'join', player: state.player, on: true }))),
+  leave: (el, q) => change(el, () => sendChange({ id: q.id, action: 'join', player: state.player, on: false })),
   checkin: (el, q) => withPlayer(async () => {
     const { date } = el.dataset;
     const on = !has(q.checkins[date] ?? [], state.player);
-    if (await change(el, () => api('POST', `/${q.id}/checkin`, { date, on }))) {
+    if (await change(el, () => sendChange({ id: q.id, action: 'checkin', player: state.player, date, on }))) {
       toast(on ? `Quest complete! +${XP} XP` : 'Check-in undone');
     }
   }),
@@ -460,6 +518,8 @@ const ACTIONS = {
     armed = '';
     if (await change(el, () => api('DELETE', `/${q.id}`, {}))) toast(`"${q.name}" removed`);
   }),
+  pick: (el) => pickers.open(el),
+  length: (el) => stepLength(+el.dataset.by),
   'select-all': () => $('#export').select(),
   import: (el) => withPlayer(() => importEvents(el)),
 };

@@ -5,6 +5,7 @@ export const CATEGORIES = ['Fitness', 'Dance', 'Outdoors', 'Creative', 'Food', '
 
 // Every check-in is worth the same, whatever the quest.
 export const XP = 20;
+export const LEVEL_XP = 50;
 
 const utc = (date) => new Date(`${date}T00:00:00Z`);
 
@@ -30,6 +31,18 @@ export function formatTime(time) {
   return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+export function shiftMonth(month, by) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + by)).toISOString().slice(0, 7);
+}
+
+// Every day in the weeks a month touches, Sunday first.
+export function monthDays(month) {
+  const first = `${month}-01`, start = addDays(first, -weekday(first));
+  const weeks = Math.ceil(daysBetween(start, `${shiftMonth(month, 1)}-01`) / 7);
+  return Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
+}
+
 // Names are typed by hand on each device, so "maya" and "Maya" are one player.
 export const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 export const has = (names, name) => names.some((n) => same(n, name));
@@ -39,6 +52,21 @@ export const cleanName = (s) => String(s ?? '').replace(/[\p{Cc},]/gu, ' ').repl
 
 // Squad quests belong to everyone; a solo quest belongs to its owner.
 export const canEdit = (quest, player) => quest.type === 'squad' || !quest.owner || same(quest.owner, player);
+
+// Joining a squad and checking in both add or remove one name:
+// { action: 'join' | 'checkin', player, on, date (check-ins only) }.
+const namesFor = (quest, { action, date }) => action === 'join' ? quest.players : quest.checkins[date] ?? [];
+
+export const isApplied = (quest, change) => has(namesFor(quest, change), change.player) === change.on;
+
+// The fields of `quest` that `change` alters, with their new values.
+export function applyChange(quest, change) {
+  const names = namesFor(quest, change).filter((n) => !same(n, change.player));
+  if (change.on) names.push(change.player);
+  if (change.action === 'join') return { players: names };
+  const { [change.date]: _, ...checkins } = quest.checkins;
+  return { checkins: names.length ? { ...checkins, [change.date]: names } : checkins };
+}
 
 export function occursOn(quest, date) {
   if (date === quest.date) return true;
@@ -50,7 +78,7 @@ export function questsOn(quests, date) {
   return quests.filter((q) => occursOn(q, date)).sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
 }
 
-export const levelFor = (xp) => 1 + Math.floor(xp / 50);
+export const levelFor = (xp) => 1 + Math.floor(xp / LEVEL_XP);
 
 export function leaderboard(quests) {
   const players = new Map();

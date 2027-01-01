@@ -1,6 +1,6 @@
 // The JSON API, written against web-standard Request/Response so the same code
 // runs under Node (server.js) and Netlify (netlify/functions/api.mjs).
-import { CATEGORIES, canEdit, cleanName, has, isDate, leaderboard, occursOn, same } from './public/quests.js';
+import { CATEGORIES, applyChange, canEdit, cleanName, isApplied, isDate, leaderboard, occursOn, same } from './public/quests.js';
 
 class Oops extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -46,11 +46,6 @@ function readFields(body, old) {
   };
 }
 
-const toggled = (names, name, on) => {
-  const others = names.filter((n) => !same(n, name));
-  return on ? [...others, name] : others;
-};
-
 async function route(req, store) {
   const path = new URL(req.url).pathname;
   const match = /^\/api\/quests(?:\/([0-9a-f-]{32,36})(?:\/(join|checkin))?)?$/.exec(path);
@@ -81,16 +76,15 @@ async function route(req, store) {
   player = leaderboard([quest]).find((p) => same(p.name, player))?.name ?? player;
 
   let patch;
-  if (action === 'join' && req.method === 'POST') {
-    if (quest.type !== 'squad') throw new Oops(400, "That's a solo quest.");
-    patch = { players: toggled(quest.players, player, body.on === true) };
-  } else if (action === 'checkin' && req.method === 'POST') {
-    const before = isDate(body.date) ? quest.checkins[body.date] ?? [] : null;
-    const undoing = before && body.on !== true && has(before, player);
-    if (!before || !(undoing || occursOn(quest, body.date))) throw new Oops(400, "That quest isn't on that day.");
-    const checkins = { ...quest.checkins, [body.date]: toggled(before, player, body.on === true) };
-    if (!checkins[body.date].length) delete checkins[body.date];
-    patch = { checkins };
+  if (action && req.method === 'POST') {
+    const change = { action, player, date: body.date, on: body.on === true };
+    if (action === 'join' && quest.type !== 'squad') throw new Oops(400, "That's a solo quest.");
+    // Undoing works on any day, in case the quest has moved since.
+    if (action === 'checkin' && !(isDate(body.date) && (!change.on || occursOn(quest, body.date)))) {
+      throw new Oops(400, "That quest isn't on that day.");
+    }
+    if (isApplied(quest, change)) return { quest }; // one less write that could overwrite someone else's
+    patch = applyChange(quest, change);
   } else if (!action && req.method === 'PUT') {
     patch = readFields(body, quest);
     patch.owner = quest.owner || player;

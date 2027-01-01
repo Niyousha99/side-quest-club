@@ -19,7 +19,6 @@
       <div class="screen">
         <header>
           <h1>Side Quest <span>Club</span></h1>
-          <button class="btn blue" id="player" data-act="rename"></button>
           <nav id="tabs" aria-label="Sections"></nav>
         </header>
         <main id="main" tabindex="-1"></main>
@@ -44,7 +43,7 @@
       <p class="hint">A = new quest<br>B = close</p>
     </div>
 
-    <div class="foot"><i></i><output id="lcd"></output><i></i></div>
+    <div class="foot"><i></i><button id="player" data-act="rename" title="Change your player name"></button><i></i></div>
   </div>
 
   <dialog id="start" aria-labelledby="start-title">
@@ -67,20 +66,42 @@
       <fieldset class="field wide">
         <legend>Type</legend>
         <div class="choices">
-          <label class="pill"><input type="radio" name="type" value="solo">Solo quest</label>
-          <label class="pill"><input type="radio" name="type" value="squad">Squad quest</label>
+          <label class="pill"><input type="radio" name="type" value="solo"><span aria-hidden="true">💃 </span>Solo quest</label>
+          <label class="pill"><input type="radio" name="type" value="squad"><span aria-hidden="true">👯 </span>Squad quest</label>
         </div>
       </fieldset>
-      <label class="field">Category <span class="select"><select name="category"></select></span></label>
-      <label class="field">Repeats
-        <span class="select"><select name="repeats">
-          <option value="once">Just once</option>
-          <option value="weekly">Every week</option>
-        </select></span>
-      </label>
-      <label class="field">Date <input type="date" name="date"></label>
-      <label class="field">Time <input type="time" name="time"></label>
-      <label class="field wide">Length (min) <input type="number" name="length" min="1" max="1440" inputmode="numeric"></label>
+      <div class="field">
+        <label for="category-button">Category</label>
+        <button type="button" class="picker" id="category-button" data-act="pick" data-key="category"
+          role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="options"></button>
+        <input type="hidden" name="category">
+      </div>
+      <div class="field">
+        <label for="repeats-button">Repeats</label>
+        <button type="button" class="picker" id="repeats-button" data-act="pick" data-key="repeats"
+          role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="options"></button>
+        <input type="hidden" name="repeats">
+      </div>
+      <div class="field">
+        <label for="date-button">Date</label>
+        <button type="button" class="picker" id="date-button" data-act="pick" data-key="date"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="chooser"></button>
+        <input type="hidden" name="date">
+      </div>
+      <div class="field">
+        <label for="time-button">Time</label>
+        <button type="button" class="picker" id="time-button" data-act="pick" data-key="time"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="chooser"></button>
+        <input type="hidden" name="time">
+      </div>
+      <div class="field wide">
+        <label for="length">Length (min)</label>
+        <div class="stepper">
+          <button type="button" class="btn" data-act="length" data-by="-1" aria-label="15 minutes shorter">−</button>
+          <input type="number" id="length" name="length" min="1" max="1440" inputmode="numeric">
+          <button type="button" class="btn" data-act="length" data-by="1" aria-label="15 minutes longer">+</button>
+        </div>
+      </div>
       <label class="field wide">Where
         <input name="where" maxlength="200" placeholder="Studio, park, home..." autocomplete="off">
       </label>
@@ -91,6 +112,8 @@
         <button class="btn pink">Save quest</button>
         <button class="btn" type="button" data-act="close">Cancel</button>
       </div>
+      <ul id="options" popover role="listbox"></ul>
+      <div id="chooser" popover role="dialog"></div>
     </form>
   </dialog>
 

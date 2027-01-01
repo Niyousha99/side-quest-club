@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, canEdit, cleanName, formatDate, formatTime, isDate, leaderboard, levelFor, occursOn } from '../public/quests.js';
+import { addDays, applyChange, canEdit, cleanName, formatDate, formatTime, isApplied, isDate, leaderboard, levelFor, occursOn } from '../public/quests.js';
 
 test('dates', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
@@ -36,4 +36,15 @@ test('names and ownership', () => {
   assert.ok(canEdit({ type: 'solo', owner: 'Maya' }, 'maya'));
   assert.ok(!canEdit({ type: 'solo', owner: 'Maya' }, 'Jun'));
   assert.ok(canEdit({ type: 'squad', owner: 'Maya' }, 'Jun'));
+});
+
+test('joins and check-ins add or remove one name and nothing else', () => {
+  const quest = { players: ['Maya'], checkins: { '2027-01-04': ['Maya', 'Jun'], '2027-01-11': ['Jun'] } };
+  const day = { action: 'checkin', date: '2027-01-11' };
+  assert.deepEqual(applyChange(quest, { ...day, player: 'Maya', on: true }).checkins['2027-01-11'], ['Jun', 'Maya']);
+  assert.deepEqual(applyChange(quest, { ...day, player: 'jun', on: false }), { checkins: { '2027-01-04': ['Maya', 'Jun'] } });
+  assert.deepEqual(applyChange(quest, { action: 'join', player: 'Jun', on: true }), { players: ['Maya', 'Jun'] });
+  assert.ok(isApplied(quest, { ...day, player: 'jun', on: true }));
+  assert.ok(!isApplied(quest, { ...day, player: 'Maya', on: true }));
+  assert.ok(isApplied(quest, { action: 'join', player: 'Jun', on: false }));
 });
