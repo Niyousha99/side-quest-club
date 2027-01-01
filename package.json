@@ -1,0 +1,11 @@
+{
+  "name": "side-quest-club",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "start": "node server.js",
+    "setup:notion": "node setup-notion.js",
+    "test": "node --test"
+  }
+}

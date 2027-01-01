@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#cfe1f7">
+  <title>Side Quest Club</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="preload" href="fonts/pixelify-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="console">
+    <div class="bezel">
+      <div class="status"><span>SIDE QUEST CLUB</span><time id="clock"></time></div>
+      <div class="screen">
+        <header>
+          <h1>Side Quest <span>Club</span></h1>
+          <button class="btn blue" id="player" data-act="rename"></button>
+          <nav id="tabs" aria-label="Sections"></nav>
+        </header>
+        <main id="main" tabindex="-1"></main>
+      </div>
+    </div>
+
+    <div class="pad">
+      <div class="dpad">
+        <button data-act="step" data-by="-1" data-axis="y" aria-label="Scroll up">▲</button>
+        <button data-act="step" data-by="-1" data-axis="x" aria-label="Previous tab">◀</button>
+        <button data-act="step" data-by="1" data-axis="x" aria-label="Next tab">▶</button>
+        <button data-act="step" data-by="1" data-axis="y" aria-label="Scroll down">▼</button>
+      </div>
+      <p class="hint">D-PAD<br>switch tabs</p>
+    </div>
+
+    <div class="ab">
+      <div class="ab-buttons">
+        <button data-act="close" id="b" aria-label="B: close"><span>B</span></button>
+        <button data-act="new" aria-label="A: new quest"><span>A</span></button>
+      </div>
+      <p class="hint">A = new quest<br>B = close</p>
+    </div>
+
+    <div class="foot"><i></i><output id="lcd"></output><i></i></div>
+  </div>
+
+  <dialog id="start" aria-labelledby="start-title">
+    <form method="dialog" novalidate>
+      <h2 id="start-title">Press START</h2>
+      <p>Who's playing? Friends on the same link each pick their own name so check-ins and XP stay yours.</p>
+      <label class="field">Player name
+        <input name="player" maxlength="24" placeholder="e.g. Niyousha" autocomplete="nickname" autofocus>
+      </label>
+      <button class="btn pink">START</button>
+    </form>
+  </dialog>
+
+  <dialog id="quest" aria-labelledby="quest-title">
+    <form method="dialog" novalidate>
+      <h2 id="quest-title"></h2>
+      <label class="field wide">Quest name
+        <input name="name" maxlength="120" placeholder="Pilates, dance class, gym..." autocomplete="off" autofocus>
+      </label>
+      <fieldset class="field wide">
+        <legend>Type</legend>
+        <div class="choices">
+          <label class="pill"><input type="radio" name="type" value="solo">Solo quest</label>
+          <label class="pill"><input type="radio" name="type" value="squad">Squad quest</label>
+        </div>
+      </fieldset>
+      <label class="field">Category <span class="select"><select name="category"></select></span></label>
+      <label class="field">Repeats
+        <span class="select"><select name="repeats">
+          <option value="once">Just once</option>
+          <option value="weekly">Every week</option>
+        </select></span>
+      </label>
+      <label class="field">Date <input type="date" name="date"></label>
+      <label class="field">Time <input type="time" name="time"></label>
+      <label class="field wide">Length (min) <input type="number" name="length" min="1" max="1440" inputmode="numeric"></label>
+      <label class="field wide">Where
+        <input name="where" maxlength="200" placeholder="Studio, park, home..." autocomplete="off">
+      </label>
+      <label class="field wide">Notes
+        <input name="notes" maxlength="1000" placeholder="Bring water, grip socks..." autocomplete="off">
+      </label>
+      <div class="actions wide">
+        <button class="btn pink">Save quest</button>
+        <button class="btn" type="button" data-act="close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="menu" popover></div>
+  <div id="toast" popover="manual" role="status"></div>
+  <noscript>Side Quest Club needs JavaScript to run.</noscript>
+</body>
+</html>
